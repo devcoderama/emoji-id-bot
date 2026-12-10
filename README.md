@@ -29,7 +29,8 @@ tidak akan menimpa atau menghapus `.env` lo, nggak perlu isi ulang token.
 
 3. Buka bot-nya di Telegram, kirim `/start`, terus forward pesan yang ada
    emoji geraknya ke bot. Bot balas tiap emoji beserta ID-nya, format
-   `emoji -> id` (emoji-nya tampil gerak, ID-nya dalam kotak kode).
+   `emoji -> id` (emoji-nya tampil gerak, ID-nya dalam kotak kode),
+   plus nama pack-nya biar nggak lupa.
 
    **Kalau forward tidak memunculkan ID** (misal pack-nya Premium-only dan
    akun lo bukan Premium, Telegram kadang tidak menyertakan emoji-nya di

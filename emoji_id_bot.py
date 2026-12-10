@@ -232,17 +232,45 @@ def handle(msg):
 
     found = collect_custom_emoji(msg)
     if found:
+        # cari nama pack tiap emoji biar kebawa di balasan
+        pack_names = {}
+        try:
+            res = api(
+                "getCustomEmojiStickers",
+                {"custom_emoji_ids": [cid for _, cid in found]},
+            )
+            for st in res.get("result", []):
+                if st.get("custom_emoji_id") and st.get("set_name"):
+                    pack_names[st["custom_emoji_id"]] = st["set_name"]
+        except Exception as e:  # noqa: BLE001
+            print("getCustomEmojiStickers error:", e)
         head = Builder()
         head.add("Ketemu %d custom emoji:\n" % len(found))
         builders.append(head)
-        for i, (ph, cid) in enumerate(found, 1):
-            b = Builder()
-            b.add("%d. " % i)
-            b.add_custom_emoji(ph, cid)
-            b.add(" -> ")
-            b.add_code(cid)
-            b.add("\n")
-            builders.append(b)
+        # kelompokkan per pack (urutan kemunculan tetap)
+        groups = {}
+        order = []
+        for ph, cid in found:
+            name = pack_names.get(cid, "")
+            if name not in groups:
+                groups[name] = []
+                order.append(name)
+            groups[name].append((ph, cid))
+        n = 0
+        for name in order:
+            if name:
+                h = Builder()
+                h.add("Pack: %s\n" % name)
+                builders.append(h)
+            for ph, cid in groups[name]:
+                n += 1
+                b = Builder()
+                b.add("%d. " % n)
+                b.add_custom_emoji(ph, cid)
+                b.add(" -> ")
+                b.add_code(cid)
+                b.add("\n")
+                builders.append(b)
 
     st = msg.get("sticker")
     if st:
