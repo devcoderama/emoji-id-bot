@@ -2,13 +2,16 @@
 """Bot simpel ambil custom_emoji_id + info stiker (Telegram).
 
 Cara pakai:
-    BOT_TOKEN=<token bot dari @BotFather> python3 emoji_id_bot.py
+    1. Copy .env.example jadi .env, isi BOT_TOKEN di dalamnya (sekali saja).
+    2. Jalankan: python3 emoji_id_bot.py
+    (Bisa juga tanpa .env: BOT_TOKEN=<token bot dari @BotFather> python3 emoji_id_bot.py)
 
 Terus buka bot-nya di Telegram, kirim atau forward pesan yang ada
 emoji geraknya (custom emoji). Bot balas ID emoji-nya.
 
 - Nggak butuh library tambahan (cuma Python 3 standar).
-- Token JANGAN ditulis di file ini — isi lewat environment variable.
+- Token dibaca dari file .env (atau environment variable BOT_TOKEN).
+  File .env di-gitignore, jadi aman: git pull tidak akan menimpa token lo.
 """
 
 import html
@@ -19,10 +22,41 @@ import time
 import urllib.error
 import urllib.request
 
+
+def load_dotenv():
+    """Baca file .env di folder script (tanpa library tambahan).
+
+    Format per baris: KEY=value (komentar diawali #, nilai boleh pakai
+    tanda kutip). Environment variable yang sudah ada tidak ditimpa.
+    """
+    for path in (
+        os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env"),
+        os.path.join(os.getcwd(), ".env"),
+    ):
+        try:
+            with open(path, encoding="utf-8") as f:
+                for raw in f:
+                    line = raw.strip()
+                    if not line or line.startswith("#") or "=" not in line:
+                        continue
+                    key, val = line.split("=", 1)
+                    key = key.strip()
+                    val = val.strip().strip('"').strip("'")
+                    if key and key not in os.environ:
+                        os.environ[key] = val
+        except FileNotFoundError:
+            continue
+        except OSError:
+            continue
+
+
+load_dotenv()
+
 TOKEN = os.environ.get("BOT_TOKEN", "").strip()
 if not TOKEN:
     print("BOT_TOKEN belum diisi.")
-    print("Jalankan: BOT_TOKEN=<token bot lo> python3 emoji_id_bot.py")
+    print("Copy .env.example jadi .env lalu isi BOT_TOKEN di dalamnya,")
+    print("atau jalankan: BOT_TOKEN=<token bot lo> python3 emoji_id_bot.py")
     sys.exit(1)
 
 API = "https://api.telegram.org/bot" + TOKEN

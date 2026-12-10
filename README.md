@@ -9,11 +9,23 @@ bot langsung balas ID-nya. Cocok buat nyomot ID emoji dari pack publik
 ## Cara pakai
 
 1. Bikin bot di [@BotFather](https://t.me/BotFather), dapetin token-nya.
-2. Clone repo ini, terus jalanin:
+2. Clone repo ini, terus copy `.env.example` jadi `.env` dan isi token-nya:
 
 ```bash
-BOT_TOKEN=<token bot lo> python3 emoji_id_bot.py
+cp .env.example .env
+# isi BOT_TOKEN di file .env (sekali saja)
 ```
+
+3. Jalankan:
+
+```bash
+python3 emoji_id_bot.py
+```
+
+File `.env` sudah di-gitignore, jadi **token lo aman** — `git pull` nanti
+tidak akan menimpa atau menghapus `.env` lo, nggak perlu isi ulang token.
+
+(Bisa juga tanpa `.env`: `BOT_TOKEN=<token bot lo> python3 emoji_id_bot.py`.)
 
 3. Buka bot-nya di Telegram, kirim `/start`, terus forward pesan yang ada
    emoji geraknya ke bot. Bot balas ID emoji-nya dalam kotak kode,
