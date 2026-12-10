@@ -28,8 +28,8 @@ tidak akan menimpa atau menghapus `.env` lo, nggak perlu isi ulang token.
 (Bisa juga tanpa `.env`: `BOT_TOKEN=<token bot lo> python3 emoji_id_bot.py`.)
 
 3. Buka bot-nya di Telegram, kirim `/start`, terus forward pesan yang ada
-   emoji geraknya ke bot. Bot balas ID emoji-nya dalam kotak kode,
-   tinggal tap buat copy.
+   emoji geraknya ke bot. Bot balas tiap emoji beserta ID-nya, format
+   `emoji -> id` (emoji-nya tampil gerak, ID-nya dalam kotak kode).
 
    **Kalau forward tidak memunculkan ID** (misal pack-nya Premium-only dan
    akun lo bukan Premium, Telegram kadang tidak menyertakan emoji-nya di

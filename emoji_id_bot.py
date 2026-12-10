@@ -14,7 +14,6 @@ emoji geraknya (custom emoji). Bot balas ID emoji-nya.
   File .env di-gitignore, jadi aman: git pull tidak akan menimpa token lo.
 """
 
-import html
 import json
 import os
 import sys
@@ -73,18 +72,93 @@ def api(method, payload=None, timeout=35):
         return json.load(r)
 
 
-def esc(s):
-    return html.escape(str(s))
+def u16len(s):
+    """Panjang string dalam unit UTF-16 (satuan offset entity Telegram)."""
+    return len(s.encode("utf-16-le")) // 2
+
+
+def u16slice(text, offset, length):
+    """Ambil substring berdasarkan offset/length UTF-16."""
+    b = text.encode("utf-16-le")
+    try:
+        return b[offset * 2:(offset + length) * 2].decode("utf-16-le")
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+class Builder:
+    """Susun teks + entities Telegram (offset dihitung dalam UTF-16)."""
+
+    def __init__(self):
+        self.text = ""
+        self.entities = []
+        self.size = 0  # panjang teks dalam unit UTF-16
+
+    def add(self, s):
+        self.text += s
+        self.size += u16len(s)
+        return self
+
+    def add_custom_emoji(self, placeholder, custom_emoji_id):
+        off = self.size
+        self.add(placeholder)
+        self.entities.append(
+            {"type": "custom_emoji", "offset": off,
+             "length": u16len(placeholder),
+             "custom_emoji_id": custom_emoji_id}
+        )
+        return self
+
+    def add_code(self, s):
+        off = self.size
+        self.add(s)
+        self.entities.append(
+            {"type": "code", "offset": off, "length": u16len(s)}
+        )
+        return self
+
+
+def send_lines(chat_id, builders):
+    """Kirim daftar Builder, dipecah per pesan (batas Telegram 4096 karakter)."""
+    buf_text = ""
+    buf_entities = []
+    buf_size = 0
+    for b in builders:
+        if buf_size + b.size + 1 > 3500 and buf_text:
+            api("sendMessage", {"chat_id": chat_id, "text": buf_text,
+                                "entities": buf_entities})
+            buf_text, buf_entities, buf_size = "", [], 0
+            time.sleep(0.3)
+        shift = buf_size
+        for e in b.entities:
+            e2 = dict(e)
+            e2["offset"] += shift
+            buf_entities.append(e2)
+        buf_text += b.text
+        buf_size += b.size
+    if buf_text:
+        api("sendMessage", {"chat_id": chat_id, "text": buf_text,
+                            "entities": buf_entities})
 
 
 def collect_custom_emoji(msg):
-    """Ambil semua custom_emoji_id dari pesan (teks + caption)."""
+    """Ambil (placeholder, custom_emoji_id) dari pesan (teks + caption)."""
     out = []
-    for key in ("entities", "caption_entities"):
+    for key, tkey in (("entities", "text"), ("caption_entities", "caption")):
+        text = msg.get(tkey) or ""
         for e in msg.get(key, []) or []:
             if e.get("type") == "custom_emoji" and e.get("custom_emoji_id"):
-                out.append(e["custom_emoji_id"])
-    return list(dict.fromkeys(out))  # buang duplikat, urutan tetap
+                ph = u16slice(text, e.get("offset", 0), e.get("length", 0))
+                if not ph:
+                    ph = "✨"
+                out.append((ph, e["custom_emoji_id"]))
+    seen = set()
+    uniq = []
+    for ph, cid in out:
+        if cid not in seen:
+            seen.add(cid)
+            uniq.append((ph, cid))
+    return uniq
 
 
 def handle_pack(msg, text):
@@ -124,8 +198,7 @@ def handle_pack(msg, text):
             {
                 "chat_id": chat_id,
                 "text": "Pack %s nggak ketemu. Cek lagi nama pack-nya.%s"
-                % (esc(set_name), (" (" + esc(err) + ")") if err else ""),
-                "parse_mode": "HTML",
+                % (set_name, (" (" + err + ")") if err else ""),
             },
         )
         return
@@ -133,74 +206,85 @@ def handle_pack(msg, text):
     if not stickers:
         api(
             "sendMessage",
-            {"chat_id": chat_id, "text": "Pack %s kosong." % esc(set_name),
-             "parse_mode": "HTML"},
+            {"chat_id": chat_id, "text": "Pack %s kosong." % set_name},
         )
         return
-    lines = ["Pack %s: %d emoji" % (esc(set_name), len(stickers))]
+    builders = []
+    head = Builder()
+    head.add("Pack %s: %d emoji\n" % (set_name, len(stickers)))
+    builders.append(head)
     for st in stickers:
-        emoji = st.get("emoji", "")
         cid = st.get("custom_emoji_id", "")
-        if cid:
-            lines.append("%s <code>%s</code>" % (esc(emoji), esc(cid)))
-    send_chunked(chat_id, lines)
-
-
-def send_chunked(chat_id, lines):
-    """Kirim daftar baris dalam beberapa pesan (batas Telegram 4096 karakter)."""
-    buf = ""
-    for line in lines:
-        if len(buf) + len(line) + 1 > 3500:
-            api(
-                "sendMessage",
-                {"chat_id": chat_id, "text": buf, "parse_mode": "HTML"},
-            )
-            buf = ""
-            time.sleep(0.3)
-        buf += line + "\n"
-    if buf:
-        api(
-            "sendMessage",
-            {"chat_id": chat_id, "text": buf, "parse_mode": "HTML"},
-        )
+        if not cid:
+            continue
+        b = Builder()
+        b.add_custom_emoji(st.get("emoji") or "✨", cid)
+        b.add(" -> ")
+        b.add_code(cid)
+        b.add("\n")
+        builders.append(b)
+    send_lines(chat_id, builders)
 
 
 def handle(msg):
     chat_id = msg["chat"]["id"]
-    lines = []
+    builders = []
 
-    ids = collect_custom_emoji(msg)
-    if ids:
-        lines.append("Ketemu %d custom emoji:" % len(ids))
-        for i, cid in enumerate(ids, 1):
-            lines.append("%d. <code>%s</code>" % (i, esc(cid)))
+    found = collect_custom_emoji(msg)
+    if found:
+        head = Builder()
+        head.add("Ketemu %d custom emoji:\n" % len(found))
+        builders.append(head)
+        for i, (ph, cid) in enumerate(found, 1):
+            b = Builder()
+            b.add("%d. " % i)
+            b.add_custom_emoji(ph, cid)
+            b.add(" -> ")
+            b.add_code(cid)
+            b.add("\n")
+            builders.append(b)
 
     st = msg.get("sticker")
     if st:
-        lines.append("Stiker:")
-        lines.append("file_id: <code>%s</code>" % esc(st.get("file_id", "")))
-        lines.append(
-            "file_unique_id: <code>%s</code>" % esc(st.get("file_unique_id", ""))
-        )
-        if st.get("emoji"):
-            lines.append("emoji: %s" % esc(st["emoji"]))
-        if st.get("set_name"):
-            lines.append("set_name: <code>%s</code>" % esc(st["set_name"]))
+        head = Builder()
+        head.add("Stiker:\n")
+        builders.append(head)
         if st.get("custom_emoji_id"):
-            lines.append(
-                "custom_emoji_id: <code>%s</code>" % esc(st["custom_emoji_id"])
-            )
+            b = Builder()
+            b.add_custom_emoji(st.get("emoji") or "✨", st["custom_emoji_id"])
+            b.add(" -> ")
+            b.add_code(st["custom_emoji_id"])
+            b.add("\n")
+            builders.append(b)
+        for label, val in (("file_id", st.get("file_id", "")),
+                           ("file_unique_id", st.get("file_unique_id", ""))):
+            b = Builder()
+            b.add("%s: " % label)
+            b.add_code(val)
+            b.add("\n")
+            builders.append(b)
+        if st.get("emoji"):
+            b = Builder()
+            b.add("emoji: %s\n" % st["emoji"])
+            builders.append(b)
+        if st.get("set_name"):
+            b = Builder()
+            b.add("set_name: ")
+            b.add_code(st["set_name"])
+            b.add("\n")
+            builders.append(b)
 
-    if not lines:
-        lines.append(
-            "Nggak ada custom emoji / stiker di pesan itu.\n"
-            "Kirim atau forward pesan yang ada emoji geraknya."
+    if not builders:
+        api(
+            "sendMessage",
+            {
+                "chat_id": chat_id,
+                "text": "Nggak ada custom emoji / stiker di pesan itu.\n"
+                "Kirim atau forward pesan yang ada emoji geraknya.",
+            },
         )
-
-    api(
-        "sendMessage",
-        {"chat_id": chat_id, "text": "\n".join(lines), "parse_mode": "HTML"},
-    )
+        return
+    send_lines(chat_id, builders)
 
 
 def main():
