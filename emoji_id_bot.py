@@ -143,10 +143,26 @@ def handle_pack(msg, text):
         cid = st.get("custom_emoji_id", "")
         if cid:
             lines.append("%s <code>%s</code>" % (esc(emoji), esc(cid)))
-    api(
-        "sendMessage",
-        {"chat_id": chat_id, "text": "\n".join(lines), "parse_mode": "HTML"},
-    )
+    send_chunked(chat_id, lines)
+
+
+def send_chunked(chat_id, lines):
+    """Kirim daftar baris dalam beberapa pesan (batas Telegram 4096 karakter)."""
+    buf = ""
+    for line in lines:
+        if len(buf) + len(line) + 1 > 3500:
+            api(
+                "sendMessage",
+                {"chat_id": chat_id, "text": buf, "parse_mode": "HTML"},
+            )
+            buf = ""
+            time.sleep(0.3)
+        buf += line + "\n"
+    if buf:
+        api(
+            "sendMessage",
+            {"chat_id": chat_id, "text": buf, "parse_mode": "HTML"},
+        )
 
 
 def handle(msg):
@@ -218,6 +234,12 @@ def main():
             if text.startswith("/pack"):
                 try:
                     handle_pack(msg, text)
+                except urllib.error.HTTPError as e:
+                    try:
+                        detail = e.read().decode()
+                    except Exception:  # noqa: BLE001
+                        detail = ""
+                    print("pack error:", e, detail)
                 except Exception as e:  # noqa: BLE001
                     print("pack error:", e)
                 continue
