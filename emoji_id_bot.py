@@ -108,6 +108,10 @@ def handle_pack(msg, text):
         )
         return
     set_name = parts[1].strip()
+    # terima link lengkap t.me/addemoji/<nama> juga, ambil namanya saja
+    if "addemoji/" in set_name:
+        set_name = set_name.split("addemoji/")[-1]
+    set_name = set_name.strip("/").split("?")[0].split("#")[0]
     try:
         res = api("getStickerSet", {"name": set_name})
     except urllib.error.HTTPError as e:
