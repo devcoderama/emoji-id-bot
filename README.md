@@ -31,6 +31,18 @@ tidak akan menimpa atau menghapus `.env` lo, nggak perlu isi ulang token.
    emoji geraknya ke bot. Bot balas ID emoji-nya dalam kotak kode,
    tinggal tap buat copy.
 
+   **Kalau forward tidak memunculkan ID** (misal pack-nya Premium-only dan
+   akun lo bukan Premium, Telegram kadang tidak menyertakan emoji-nya di
+   pesan forward), pakai perintah pack saja:
+
+   ```
+   /pack <nama_pack>
+   ```
+
+   Contoh: `/pack logoskirnel_online`. Bot balas semua ID emoji di pack itu
+   sekaligus. Nama pack bisa dilihat dari link share pack-nya
+   (`t.me/addemoji/<nama_pack>`).
+
 Kalau yang dikirim stiker, bot balas `file_id`, `file_unique_id`, `emoji`,
 `set_name`, dan `custom_emoji_id`-nya (kalau ada).
 

@@ -87,6 +87,64 @@ def collect_custom_emoji(msg):
     return list(dict.fromkeys(out))  # buang duplikat, urutan tetap
 
 
+def handle_pack(msg, text):
+    """Jawab perintah /pack <nama_pack> dengan semua custom_emoji_id di pack itu.
+
+    Nama pack bisa dilihat dari link share pack-nya:
+    t.me/addemoji/<nama_pack>
+    """
+    chat_id = msg["chat"]["id"]
+    parts = text.split()
+    if len(parts) < 2:
+        api(
+            "sendMessage",
+            {
+                "chat_id": chat_id,
+                "text": "Pakai: /pack <nama_pack>\n"
+                "Contoh: /pack logoskirnel_online\n"
+                "Nama pack bisa dilihat dari link share pack-nya "
+                "(t.me/addemoji/<nama_pack>).",
+            },
+        )
+        return
+    set_name = parts[1].strip()
+    try:
+        res = api("getStickerSet", {"name": set_name})
+    except urllib.error.HTTPError as e:
+        try:
+            err = json.loads(e.read().decode()).get("description", "")
+        except Exception:  # noqa: BLE001
+            err = ""
+        api(
+            "sendMessage",
+            {
+                "chat_id": chat_id,
+                "text": "Pack %s nggak ketemu. Cek lagi nama pack-nya.%s"
+                % (esc(set_name), (" (" + esc(err) + ")") if err else ""),
+                "parse_mode": "HTML",
+            },
+        )
+        return
+    stickers = res.get("result", {}).get("stickers", [])
+    if not stickers:
+        api(
+            "sendMessage",
+            {"chat_id": chat_id, "text": "Pack %s kosong." % esc(set_name),
+             "parse_mode": "HTML"},
+        )
+        return
+    lines = ["Pack %s: %d emoji" % (esc(set_name), len(stickers))]
+    for st in stickers:
+        emoji = st.get("emoji", "")
+        cid = st.get("custom_emoji_id", "")
+        if cid:
+            lines.append("%s <code>%s</code>" % (esc(emoji), esc(cid)))
+    api(
+        "sendMessage",
+        {"chat_id": chat_id, "text": "\n".join(lines), "parse_mode": "HTML"},
+    )
+
+
 def handle(msg):
     chat_id = msg["chat"]["id"]
     lines = []
@@ -147,9 +205,17 @@ def main():
                     {
                         "chat_id": msg["chat"]["id"],
                         "text": "Kirim atau forward pesan berisi emoji gerak "
-                        "(custom emoji) ke bot ini, nanti gue balas ID-nya.",
+                        "(custom emoji) ke bot ini, nanti gue balas ID-nya.\n"
+                        "Atau kirim /pack <nama_pack> buat ambil semua ID "
+                        "emoji di satu pack sekaligus.",
                     },
                 )
+                continue
+            if text.startswith("/pack"):
+                try:
+                    handle_pack(msg, text)
+                except Exception as e:  # noqa: BLE001
+                    print("pack error:", e)
                 continue
             try:
                 handle(msg)
